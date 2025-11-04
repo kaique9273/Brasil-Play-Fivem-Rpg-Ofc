@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Painel Admin - Loja Brasil RP</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#071226;color:#e6eef6;padding:20px}
+    .card{background:#0b1220;padding:16px;border-radius:8px;max-width:960px;margin:12px auto}
+    input{padding:8px;border-radius:6px;border:1px solid #24303a;background:#081118;color:#e6eef6}
+    button{padding:8px 10px;border-radius:6px;border:0;background:#06b6d4;color:#021020;font-weight:700;cursor:pointer}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.04);text-align:left}
+  </style>
+</head>
+<body>
+  <div class="card" id="loginCard">
+    <h2>Login Admin</h2>
+    <input id="user" placeholder="Usuário" /><br/><br/>
+    <input id="pass" placeholder="Senha" type="password" /><br/><br/>
+    <button id="loginBtn">Entrar</button>
+    <p id="loginMsg"></p>
+  </div>
+
+  <div class="card" id="panel" style="display:none">
+    <h2>Painel - Loja Brasil RP</h2>
+    <div>
+      <button id="logoutBtn" style="float:right;background:#ff7b7b">Sair</button>
+      <h3>Pedidos</h3>
+      <div id="ordersArea">Carregando...</div>
+    </div>
+    <div style="margin-top:12px">
+      <h3>Creditar manualmente</h3>
+      <input id="orderId" placeholder="ID do pedido" /><br/><br/>
+      <input id="note" placeholder="Nota (ex: creditado no servidor)" /><br/><br/>
+      <button id="creditBtn">Creditar</button>
+      <p id="creditMsg"></p>
+    </div>
+  </div>
+
+<script>
+async function fetchOrders(){
+  const res = await fetch('/api/admin/orders');
+  if(res.status === 401) { showLogin(); return; }
+  const j = await res.json();
+  const orders = j.orders || [];
+  if(orders.length === 0) { document.getElementById('ordersArea').innerText = 'Nenhum pedido'; return; }
+  const rows = ['<table><tr><th>ID</th><th>Nick</th><th>Email</th><th>Coins</th><th>Total</th><th>Status</th><th>Criado</th></tr>'];
+  for(const o of orders){
+    rows.push(`<tr><td>${o.id}</td><td>${o.nick}</td><td>${o.email}</td><td>${o.coins}</td><td>R$${o.total.toFixed(2)}</td><td>${o.payment_status}</td><td>${o.created_at}</td></tr>`);
+  }
+  rows.push('</table>');
+  document.getElementById('ordersArea').innerHTML = rows.join('');
+}
+
+function showLogin(){ document.getElementById('loginCard').style.display = 'block'; document.getElementById('panel').style.display='none'; }
+function showPanel(){ document.getElementById('loginCard').style.display = 'none'; document.getElementById('panel').style.display='block'; fetchOrders(); }
+
+document.getElementById('loginBtn').addEventListener('click', async ()=>{
+  const username = document.getElementById('user').value.trim();
+  const password = document.getElementById('pass').value.trim();
+  const res = await fetch('/api/admin/login', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,password})});
+  if(res.ok){ showPanel(); } else { document.getElementById('loginMsg').innerText = 'Credenciais inválidas'; }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', async ()=>{
+  await fetch('/api/admin/logout', {method:'POST'});
+  showLogin();
+});
+
+document.getElementById('creditBtn').addEventListener('click', async ()=>{
+  const orderId = document.getElementById('orderId').value.trim();
+  const note = document.getElementById('note').value.trim();
+  if(!orderId){ document.getElementById('creditMsg').innerText = 'Informe orderId'; return; }
+  const res = await fetch('/api/admin/credit', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId, note})});
+  if(res.ok){ document.getElementById('creditMsg').innerText = 'Pedido creditado (registro atualizado).'; fetchOrders(); } else { const j=await res.json(); document.getElementById('creditMsg').innerText = j.message || 'Erro'; }
+});
+
+// initial check
+fetch('/api/admin/orders').then(r=>{ if(r.status===401) showLogin(); else showPanel(); }).catch(()=>showLogin());
+</script>
+</body>
+</html>

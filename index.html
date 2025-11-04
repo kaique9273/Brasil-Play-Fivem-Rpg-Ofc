@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Loja de Coins SAMP</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#071226;color:#e6eef6;padding:20px}
+    .card{background:#0b1220;padding:16px;border-radius:8px;max-width:760px;margin:12px auto}
+    input,select{width:100%;padding:8px;margin:6px 0;border-radius:6px;border:1px solid #24303a;background:#081118;color:#e6eef6}
+    button{padding:10px 12px;border-radius:8px;border:0;background:#06b6d4;color:#021020;font-weight:700;cursor:pointer}
+    .row{display:flex;gap:10px}
+    .col{flex:1}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Loja de Coins SAMP</h2>
+    <p>1 coin = R$1,00</p>
+
+    <label>Nick no servidor</label>
+    <input id="nick" placeholder="Seu nick"/>
+
+    <label>E-mail</label>
+    <input id="email" type="email" placeholder="seu@email.com"/>
+
+    <label>Quantidade (coins)</label>
+    <input id="qty" type="number" min="1" value="1"/>
+
+    <label>Meio de pagamento</label>
+    <select id="method">
+      <option value="stripe">Stripe (Cartão/Checkout)</option>
+      <option value="picpay">PicPay (QR/PAY)</option>
+      <option value="pagseguro">PagSeguro / PagBank (Payment Link)</option>
+    </select>
+
+    <div style="height:10px"></div>
+    <div class="row">
+      <div class="col"><button id="payBtn">Pagar</button></div>
+      <div class="col"><button id="copyBtn" style="background:#183046">Copiar resumo</button></div>
+    </div>
+
+    <p id="status" style="margin-top:10px;color:#94a3b8"></p>
+  </div>
+
+<script>
+const payBtn = document.getElementById('payBtn');
+const copyBtn = document.getElementById('copyBtn');
+const status = document.getElementById('status');
+
+payBtn.addEventListener('click', async ()=>{
+  const nick = document.getElementById('nick').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const qty = Math.max(1, Math.round(Number(document.getElementById('qty').value) || 1));
+  const method = document.getElementById('method').value;
+
+  if(!nick || !email){ alert('Preencha nick e e-mail'); return; }
+
+  status.textContent = 'Criando pedido...';
+
+  try {
+    const res = await fetch('/api/create-order', {
+      method:'POST',
+      headers:{'content-type':'application/json'},
+      body: JSON.stringify({nick,email,coins:qty,method})
+    });
+    const data = await res.json();
+    if(!res.ok){ throw new Error(data.message || 'Erro'); }
+
+    // Depending on method, backend returns different payloads:
+    // - stripe: {checkoutUrl}
+    // - picpay: {paymentUrl, qrcodeBase64}
+    // - pagseguro: {paymentUrl}
+    if(data.checkoutUrl){
+      // redirect to Stripe Checkout
+      window.location.href = data.checkoutUrl;
+    } else if(data.paymentUrl){
+      // open payment link (PicPay or PagSeguro)
+      window.open(data.paymentUrl, '_blank');
+      status.textContent = 'Abra a janela de pagamento (link).';
+    } else if(data.qrcodeBase64){
+      // show QR code in new window
+      const w = window.open('');
+      w.document.write('<img src="'+data.qrcodeBase64+'" alt="QR Code"/>');
+      status.textContent = 'Abra o QR code para pagar.';
+    } else {
+      status.textContent = 'Pedido criado. Verifique seu e-mail.';
+    }
+  } catch(e){
+    console.error(e);
+    status.textContent = 'Erro: ' + e.message;
+    alert('Erro: ' + e.message);
+  }
+});
+
+copyBtn.addEventListener('click', ()=>{
+  const nick = document.getElementById('nick').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const qty = Math.max(1, Math.round(Number(document.getElementById('qty').value) || 1));
+  navigator.clipboard?.writeText(`Pedido - Nick: ${nick} | Email: ${email} | Coins: ${qty} | Total: R$${qty.toFixed(2)}`);
+  alert('Resumo copiado');
+});
+</script>
+</body>
+</html>
